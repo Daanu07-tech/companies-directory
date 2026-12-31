@@ -1,4 +1,3 @@
-
 function Header({ searchTerm, onSearchChange, favoriteCount }) {
   return (
     <header className="dashboard-header">
@@ -20,13 +19,28 @@ function Header({ searchTerm, onSearchChange, favoriteCount }) {
       </div>
 
       <div className="header-search">
-        <span>⌕</span>
+        <span className="search-icon">⌕</span>
+
         <input
           type="search"
           placeholder="Search companies, industries or locations..."
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
+          aria-label="Search companies"
         />
+
+        {searchTerm && (
+          <button
+            type="button"
+            className="clear-search-button"
+            onClick={() => onSearchChange("")}
+            aria-label="Clear search"
+            title="Clear search"
+          >
+            ×
+          </button>
+        )}
+
         <span className="search-shortcut">SEARCH</span>
       </div>
     </header>

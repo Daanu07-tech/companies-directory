@@ -1,4 +1,29 @@
-function CompanyCard({ company, onViewDetails, isFavorite, onToggleFavorite }) {
+function CompanyCard({
+  company,
+  onViewDetails,
+  isFavorite,
+  onToggleFavorite,
+  searchTerm = "",
+}) {
+  const highlightName = (name) => {
+    const query = searchTerm.trim();
+
+    if (!query) return name;
+
+    const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const parts = name.split(new RegExp(`(${escapedQuery})`, "gi"));
+
+    return parts.map((part, index) =>
+      part.toLowerCase() === query.toLowerCase() ? (
+        <mark key={index} className="search-highlight">
+          {part}
+        </mark>
+      ) : (
+        part
+      )
+    );
+  };
+
   return (
     <article className="company-card">
       <div className="company-card-header">
@@ -20,7 +45,7 @@ function CompanyCard({ company, onViewDetails, isFavorite, onToggleFavorite }) {
       <div className="company-card-content">
         <span className="company-industry">{company.industry}</span>
 
-        <h3>{company.name}</h3>
+        <h3>{highlightName(company.name)}</h3>
 
         <p className="company-location">
           📍 {company.location}

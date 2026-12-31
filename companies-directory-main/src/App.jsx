@@ -2,20 +2,33 @@ import { useMemo, useState } from "react";
 
 import { useCompanies } from "./hooks/useCompanies";
 import { useFavorites } from "./hooks/useFavorites";
+import { SkeletonCard } from "./components/Skeleton";
+import { useManagedCompanies } from "./hooks/useManagedCompanies";
+import { exportCompaniesToCSV } from "./utils/companyExport";
+import { importCompaniesFromCSV } from "./utils/companyImport";
 
 import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
 import StatsCard from "./components/StatsCard";
 import CompanyCard from "./components/CompanyCard";
+import Analytics from "./components/Analytics";
+import CompanyForm from "./components/CompanyForm";
 
 function App() {
   const { companies, loading, error, reloadCompanies } = useCompanies();
+
+  const {
+  companies: displayedCompanies,
+  setManagedCompanies,
+  } = useManagedCompanies (companies);
+  
 
   const {
     favorites,
     favoriteCount,
     toggleFavorite,
     isFavorite,
+    removeFavorite,
   } = useFavorites();
 
   const [activeView, setActiveView] = useState("overview");
@@ -25,21 +38,26 @@ function App() {
   const [sortBy, setSortBy] = useState("name-asc");
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedCompany, setSelectedCompany] = useState(null);
+  const [showCompanyForm, setShowCompanyForm] = useState(false);
+  const [editingCompany, setEditingCompany] = useState(null);
+  
 
-  const ITEMS_PER_PAGE = 4;
+  
+
+  const [itemsPerPage, setItemsPerPage] = useState(4);
 
   const locationOptions = useMemo(
-    () => [...new Set(companies.map((c) => c.location))].sort(),
-    [companies]
+    () => [...new Set(displayedCompanies.map((c) => c.location))].sort(),
+    [displayedCompanies]
   );
 
   const industryOptions = useMemo(
-    () => [...new Set(companies.map((c) => c.industry))].sort(),
-    [companies]
+    () => [...new Set(displayedCompanies.map((c) => c.industry))].sort(),
+    [displayedCompanies]
   );
 
   const filteredCompanies = useMemo(() => {
-    let result = [...companies];
+    let result = [...displayedCompanies];
 
     if (activeView === "favorites") {
       result = result.filter((company) =>
@@ -84,12 +102,16 @@ function App() {
         return b.name.localeCompare(a.name);
       }
 
-      return a.id - b.id;
+    if (sortBy === "newest") {
+      return b.id - a.id;
+    } 
+
+    return 0;
     });
 
     return result;
   }, [
-    companies,
+    displayedCompanies,
     favorites,
     activeView,
     searchTerm,
@@ -99,12 +121,20 @@ function App() {
   ]);
 
   const totalPages = Math.ceil(
-    filteredCompanies.length / ITEMS_PER_PAGE
+    filteredCompanies.length / itemsPerPage
+  );
+  const startItem = filteredCompanies.length === 0
+   ? 0
+   : (currentPage - 1) * itemsPerPage + 1;
+   
+  const endItem = Math.min(
+    currentPage * itemsPerPage,
+    filteredCompanies.length
   );
 
   const paginatedCompanies = filteredCompanies.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
   );
 
   const resetFilters = () => {
@@ -131,6 +161,117 @@ function App() {
     setCurrentPage(1);
   };
 
+  const handleSaveCompany = (formData) => {
+  if (editingCompany) {
+    setManagedCompanies((prev) =>
+      (prev ?? displayedCompanies).map((company) =>
+        company.id === editingCompany.id
+          ? { ...company, ...formData }
+          : company
+      )
+    );
+  } else {
+    const nextId = Math.max(
+      0,
+      ...displayedCompanies.map((company) => Number(company.id) || 0)
+    ) + 1;
+
+    setManagedCompanies((prev) => [
+      ...(prev ?? displayedCompanies),
+      { ...formData, id: nextId },
+    ]);
+  }
+
+  setShowCompanyForm(false);
+  setEditingCompany(null);
+  setCurrentPage(1);
+};
+
+const handleEditCompany = (company) => {
+  setEditingCompany(company);
+  setShowCompanyForm(true);
+};
+
+const handleDeleteCompany = (company) => {
+  const confirmDelete = window.confirm(
+    `Are you sure you want to delete ${company.name}?`
+  );
+
+  if (!confirmDelete) return;
+
+  setManagedCompanies((prev) =>
+    (prev ?? displayedCompanies).filter(
+      (item) => item.id !== company.id
+    )
+  );
+
+  removeFavorite(company.id);
+
+  if (selectedCompany?.id === company.id) {
+    setSelectedCompany(null);
+  }
+};
+
+const handleImportCompanies = async (event) => {
+  const file = event.target.files?.[0];
+
+  if (!file) return;
+
+  try {
+    const importedCompanies = await importCompaniesFromCSV(file);
+
+    const existingNames = new Set(
+      displayedCompanies.map((company) =>
+        company.name.trim().toLowerCase()
+      )
+    );
+
+    const newCompanies = importedCompanies.filter((company) => {
+      const name = company.name.trim().toLowerCase();
+
+      if (existingNames.has(name)) return false;
+
+      existingNames.add(name);
+      return true;
+    });
+
+    const nextId =
+      Math.max(
+        0,
+        ...displayedCompanies.map(
+          (company) => Number(company.id) || 0
+        )
+      ) + 1;
+
+    const companiesToAdd = newCompanies.map((company, index) => ({
+      ...company,
+      id: nextId + index,
+    }));
+
+    setManagedCompanies([
+      ...displayedCompanies,
+      ...companiesToAdd,
+    ]);
+
+    setCurrentPage(1);
+
+    alert(
+      `Import complete! ${companiesToAdd.length} companies added. ${
+        importedCompanies.length - companiesToAdd.length
+      } duplicates skipped.`
+    );
+  } catch (error) {
+    alert(`Import failed: ${error.message}`);
+  }
+
+  event.target.value = "";
+};
+
+const handleAddCompany = () => {
+  setEditingCompany(null);
+  setShowCompanyForm(true);
+};
+
   const totalIndustries = industryOptions.length;
   const totalLocations = locationOptions.length;
 
@@ -139,7 +280,7 @@ function App() {
       <Sidebar
         activeView={activeView}
         onViewChange={changeView}
-        companyCount={companies.length}
+        companyCount={displayedCompanies.length}
         favoriteCount={favoriteCount}
       />
 
@@ -155,7 +296,7 @@ function App() {
           <div className="stats-grid">
             <StatsCard
               title="Total Companies"
-              value={companies.length}
+              value={displayedCompanies.length}
               description="Companies in directory"
               icon="🏢"
             />
@@ -182,6 +323,8 @@ function App() {
             />
           </div>
 
+          <Analytics companies={displayedCompanies} />
+
           <section className="directory-section">
 
             <div className="section-heading">
@@ -201,9 +344,36 @@ function App() {
                 </p>
               </div>
 
-              <span className="results-count">
-                {filteredCompanies.length} results
-              </span>
+              <div className="section-actions">
+  <span className="results-count">
+    {filteredCompanies.length} results
+  </span>
+
+  <button
+    className="add-company-button"
+    onClick={handleAddCompany}
+  >
+    + Add Company
+  </button>
+
+  <button
+  className="export-button"
+  onClick={() => exportCompaniesToCSV(displayedCompanies)}
+>
+  ↓ Export CSV
+</button>
+
+<label className="import-button">
+  ↑ Import CSV
+  <input
+    type="file"
+    accept=".csv,text/csv"
+    onChange={handleImportCompanies}
+    hidden
+  />
+</label>
+
+</div>
             </div>
 
             <div className="filter-toolbar">
@@ -270,6 +440,24 @@ function App() {
                 </select>
               </div>
 
+              <div className="filter-control">
+  <label htmlFor="page-size">Results per page</label>
+
+  <select
+    id="page-size"
+    value={itemsPerPage}
+    onChange={(e) => {
+      setItemsPerPage(Number(e.target.value));
+      setCurrentPage(1);
+    }}
+  >
+    <option value={4}>4 companies</option>
+    <option value={6}>6 companies</option>
+    <option value={9}>9 companies</option>
+    <option value={12}>12 companies</option>
+  </select>
+</div>
+
               <button
                 className="reset-button"
                 onClick={resetFilters}
@@ -280,11 +468,12 @@ function App() {
             </div>
 
             {loading && (
-              <div className="status-message">
-                Loading companies...
-              </div>
-            )}
-
+  <div className="company-grid">
+    {Array.from({ length: 4 }).map((_, index) => (
+      <SkeletonCard key={index} />
+    ))}
+  </div>
+)}
             {error && !loading && (
               <div className="error-message">
                 <p>Unable to load companies: {error}</p>
@@ -296,24 +485,41 @@ function App() {
             )}
 
             {!loading && !error && filteredCompanies.length === 0 && (
-              <div className="empty-state">
-                <span>⌕</span>
+  <div className="empty-state">
+    <div className="empty-state-icon">
+      ⌕
+    </div>
 
-                <h3>
-                  {activeView === "favorites"
-                    ? "No saved companies yet"
-                    : "No companies found"}
-                </h3>
+    <h3>
+      {activeView === "favorites"
+        ? "No saved companies yet"
+        : searchTerm
+        ? "No matching companies"
+        : "No companies found"}
+    </h3>
 
-                <p>
-                  Try changing your search or filters.
-                </p>
+    <p>
+      {activeView === "favorites"
+        ? "Save your favourite companies to find them here."
+        : searchTerm
+        ? `We couldn't find any companies matching "${searchTerm}". Try another search.`
+        : "Try adjusting your filters to discover more companies."}
+    </p>
 
-                <button onClick={resetFilters}>
-                  Clear filters
-                </button>
-              </div>
-            )}
+    <button
+      onClick={() => {
+        resetFilters();
+        if (activeView === "favorites") {
+          setActiveView("overview");
+        }
+      }}
+    >
+      {activeView === "favorites"
+        ? "Explore companies"
+        : "Clear search and filters"}
+    </button>
+  </div>
+)}
 
             {!loading && !error && filteredCompanies.length > 0 && (
               <>
@@ -325,35 +531,44 @@ function App() {
                       isFavorite={isFavorite(company.id)}
                       onToggleFavorite={toggleFavorite}
                       onViewDetails={setSelectedCompany}
+                      searchTerm={searchTerm}
                     />
                   ))}
                 </div>
 
-                {totalPages > 1 && (
-                  <div className="pagination">
-                    <button
-                      disabled={currentPage === 1}
-                      onClick={() =>
-                        setCurrentPage((page) => page - 1)
-                      }
-                    >
-                      Previous
-                    </button>
+                <div className="pagination-section">
+  <p className="pagination-info">
+    Showing {startItem}–{endItem} of {filteredCompanies.length} companies
+  </p>
 
-                    <span>
-                      Page {currentPage} of {totalPages}
-                    </span>
+  {totalPages > 1 && (
+    <div className="pagination">
+      <button
+        disabled={currentPage === 1}
+        onClick={() => setCurrentPage((page) => page - 1)}
+      >
+        Previous
+      </button>
 
-                    <button
-                      disabled={currentPage === totalPages}
-                      onClick={() =>
-                        setCurrentPage((page) => page + 1)
-                      }
-                    >
-                      Next
-                    </button>
-                  </div>
-                )}
+      {Array.from({ length: totalPages }, (_, index) => (
+        <button
+          key={index + 1}
+          className={currentPage === index + 1 ? "active" : ""}
+          onClick={() => setCurrentPage(index + 1)}
+        >
+          {index + 1}
+        </button>
+      ))}
+
+      <button
+        disabled={currentPage === totalPages}
+        onClick={() => setCurrentPage((page) => page + 1)}
+      >
+        Next
+      </button>
+    </div>
+  )}
+</div>
               </>
             )}
 
@@ -361,55 +576,99 @@ function App() {
         </section>
       </main>
 
-      {selectedCompany && (
-        <div
-          className="modal-overlay"
-          onClick={() => setSelectedCompany(null)}
+    
+{/* Add / Edit Company Modal */}
+{showCompanyForm && (
+  <div
+    className="modal-overlay"
+    onClick={() => {
+      setShowCompanyForm(false);
+      setEditingCompany(null);
+    }}
+  >
+    <section
+      className="company-modal"
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        className="modal-close"
+        onClick={() => {
+          setShowCompanyForm(false);
+          setEditingCompany(null);
+        }}
+        aria-label="Close form"
+      >
+        ×
+      </button>
+
+      <h2>{editingCompany ? "Edit Company" : "Add New Company"}</h2>
+
+      <CompanyForm
+        initialData={editingCompany}
+        onSave={handleSaveCompany}
+        onCancel={() => {
+          setShowCompanyForm(false);
+          setEditingCompany(null);
+        }}
+      />
+    </section>
+  </div>
+)}
+
+{selectedCompany && (
+  <div
+    className="modal-overlay"
+    onClick={() => setSelectedCompany(null)}
+  >
+    <section
+      className="company-modal"
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        className="modal-close"
+        onClick={() => setSelectedCompany(null)}
+        aria-label="Close details"
+      >
+        ×
+      </button>
+
+      <h2>{selectedCompany.name}</h2>
+      <p><strong>Industry:</strong> {selectedCompany.industry}</p>
+      <p><strong>Location:</strong> {selectedCompany.location}</p>
+      <p>{selectedCompany.description}</p>
+
+      <div className="modal-actions">
+        <button
+          onClick={() => {
+            handleEditCompany(selectedCompany);
+            setSelectedCompany(null);
+          }}
         >
-          <section
-            className="company-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="company-modal-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="modal-close"
-              onClick={() => setSelectedCompany(null)}
-              aria-label="Close company details"
-            >
-              ×
-            </button>
+          Edit Company
+        </button>
 
-            <div className="company-avatar modal-avatar">
-              {selectedCompany.name.charAt(0).toUpperCase()}
-            </div>
+        <button
+          onClick={() => toggleFavorite(selectedCompany.id)}
+        >
+          {isFavorite(selectedCompany.id)
+            ? "Remove Favourite"
+            : "Add to Favourites"}
+        </button>
 
-            <span className="company-industry">
-              {selectedCompany.industry}
-            </span>
-
-            <h2 id="company-modal-title">
-              {selectedCompany.name}
-            </h2>
-
-            <p className="company-location">
-              📍 {selectedCompany.location}
-            </p>
-
-            <p>{selectedCompany.description}</p>
-
-            <button
-              className="details-button"
-              onClick={() => toggleFavorite(selectedCompany.id)}
-            >
-              {isFavorite(selectedCompany.id)
-                ? "♥ Remove from favourites"
-                : "♡ Add to favourites"}
-            </button>
-          </section>
-        </div>
-      )}
+        <button
+  className="delete-company-button"
+  onClick={() => handleDeleteCompany(selectedCompany)}
+>
+  Delete Company
+</button>
+      </div>
+    </section>
+  </div>
+)}
 
     </div>
   );
