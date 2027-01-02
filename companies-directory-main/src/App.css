@@ -1244,3 +1244,170 @@
 .import-button input {
   display: none;
 }
+
+
+/* =================================
+   COMPANYOS AUTHENTICATION
+================================= */
+
+.login-page,
+.signup-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 30px 20px;
+  background: #0b0e14;
+  color: #f5f5f5;
+}
+
+.login-page h1,
+.signup-page h1 {
+  font-size: 30px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.login-page > p,
+.signup-page > p {
+  color: #9299a8;
+  margin-bottom: 28px;
+  text-align: center;
+}
+
+.login-page form,
+.signup-page form {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px;
+  background: #151a23;
+  border: 1px solid #272e3a;
+  border-radius: 14px;
+}
+
+.login-page input,
+.signup-page input {
+  width: 100%;
+  padding: 14px 16px;
+  background: #0d1119;
+  border: 1px solid #303847;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 14px;
+  outline: none;
+}
+
+.login-page input:focus,
+.signup-page input:focus {
+  border-color: #6c8cff;
+}
+
+.login-page button,
+.signup-page button {
+  padding: 14px;
+  background: #5875e8;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.login-page button:hover,
+.signup-page button:hover {
+  background: #4563d5;
+}
+
+.login-page button:disabled,
+.signup-page button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login-page form ~ p,
+.signup-page form ~ p {
+  margin-top: 22px;
+  color: #9299a8;
+  font-size: 14px;
+}
+
+.login-page a,
+.signup-page a {
+  color: #8198ff;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.login-page a:hover,
+.signup-page a:hover {
+  text-decoration: underline;
+}
+
+.auth-error {
+  color: #ff7070;
+  font-size: 13px;
+}
+
+.auth-success {
+  color: #63dba0;
+  font-size: 13px;
+}
+
+.auth-loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #0b0e14;
+  color: #ffffff;
+}
+
+@media (max-width: 480px) {
+  .login-page h1,
+  .signup-page h1 {
+    font-size: 24px;
+  }
+
+  .login-page form,
+  .signup-page form {
+    padding: 24px 20px;
+  }
+}
+
+
+/* COMPANYOS USER PROFILE */
+
+.profile-account {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.profile-email {
+  color: #c5cad5;
+  font-size: 12px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout-button {
+  background: transparent;
+  border: none;
+  color: #8198ff;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+
+.logout-button:hover {
+  color: #ffffff;
+}

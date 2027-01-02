@@ -1,4 +1,25 @@
+
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+
 function Header({ searchTerm, onSearchChange, favoriteCount }) {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    const { error } = await signOut();
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    navigate("/login");
+  };
+
+  const userEmail = user?.email || "User";
+  const avatarLetter = userEmail.charAt(0).toUpperCase();
+
   return (
     <header className="dashboard-header">
       <div className="header-heading">
@@ -14,7 +35,22 @@ function Header({ searchTerm, onSearchChange, favoriteCount }) {
           <span className="header-favorite-count">
             ♥ {favoriteCount} Saved
           </span>
-          <div className="profile-avatar">D</div>
+
+          <div className="profile-avatar">
+            {avatarLetter}
+          </div>
+
+          <div className="profile-account">
+            <span className="profile-email">{userEmail}</span>
+
+            <button
+              type="button"
+              className="logout-button"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </div>
         </div>
       </div>
 

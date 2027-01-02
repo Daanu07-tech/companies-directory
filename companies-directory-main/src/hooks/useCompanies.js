@@ -1,6 +1,5 @@
-
 import { useCallback, useEffect, useState } from "react";
-import { getCompanies } from "../services/companyService";
+import { supabase } from "../supabaseClient";
 
 export function useCompanies() {
   const [companies, setCompanies] = useState([]);
@@ -12,8 +11,16 @@ export function useCompanies() {
       setLoading(true);
       setError("");
 
-      const data = await getCompanies();
-      setCompanies(data);
+      const { data, error } = await supabase
+        .from("companies")
+        .select("*")
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        throw error;
+      }
+
+      setCompanies(data || []);
     } catch (err) {
       console.error("Company loading error:", err);
       setError(err.message || "Something went wrong.");
@@ -33,4 +40,3 @@ export function useCompanies() {
     reloadCompanies: loadCompanies,
   };
 }
-

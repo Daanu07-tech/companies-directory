@@ -1,41 +1,92 @@
-  import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "../supabaseClient";
+import { useAuth } from "../context/AuthContext";
 
-  const STORAGE_KEY = "companyos-favorites";
+export function useFavorites() {
+  const { user } = useAuth();
 
-  export function useFavorites() {
-    const [favorites, setFavorites] = useState(() => {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        return saved ? JSON.parse(saved) : [];
-      } catch {
-        return [];
+  const [favorites, setFavorites] = useState([]);
+
+  const loadFavorites = useCallback(async () => {
+    if (!user) return;
+
+    const { data, error } = await supabase
+      .from("favorites")
+      .select("company_id")
+      .eq("user_id", user.id);
+
+    if (error) {
+      console.error("Favorites loading error:", error);
+      return;
+    }
+
+    setFavorites(data.map((item) => item.company_id));
+  }, [user]);
+
+  useEffect(() => {
+    loadFavorites();
+  }, [loadFavorites]);
+
+  const toggleFavorite = async (companyId) => {
+    const alreadyFavorite = favorites.includes(companyId);
+
+    if (alreadyFavorite) {
+      const { error } = await supabase
+        .from("favorites")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("company_id", companyId);
+
+      if (error) {
+        alert(`Unable to remove favourite: ${error.message}`);
+        return;
       }
-    });
 
-    useEffect(() => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(favorites));
-    }, [favorites]);
-
-    const toggleFavorite = (companyId) => {
       setFavorites((current) =>
-        current.includes(companyId)
-          ? current.filter((id) => id !== companyId)
-          : [...current, companyId]
+        current.filter((id) => id !== companyId)
       );
-    };
+    } else {
+      const { error } = await supabase
+        .from("favorites")
+        .insert({
+          user_id: user.id,
+          company_id: companyId,
+        });
 
-    const isFavorite = (companyId) => favorites.includes(companyId);
-    const removeFavorite = (companyId) => {
+      if (error) {
+        alert(`Unable to add favourite: ${error.message}`);
+        return;
+      }
+
+      setFavorites((current) => [...current, companyId]);
+    }
+  };
+
+  const isFavorite = (companyId) =>
+    favorites.includes(companyId);
+
+  const removeFavorite = async (companyId) => {
+    const { error } = await supabase
+      .from("favorites")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("company_id", companyId);
+
+    if (error) {
+      console.error("Favorite removal error:", error);
+      return;
+    }
+
     setFavorites((current) =>
       current.filter((id) => id !== companyId)
     );
   };
 
-    return {
-      favorites,
-      favoriteCount: favorites.length,
-      toggleFavorite,
-      isFavorite,
-      removeFavorite,
-    };
-  }
+  return {
+    favorites,
+    favoriteCount: favorites.length,
+    toggleFavorite,
+    isFavorite,
+    removeFavorite,
+  };
+}
